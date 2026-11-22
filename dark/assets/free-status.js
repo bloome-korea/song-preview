@@ -29,9 +29,9 @@
     var body = Object.assign({ action: 'free_event', order: o ? o.orderId : '', type: type }, data || {}, B.auth() || {});
     try { (window.dataLayer = window.dataLayer || []).push(body); } catch (e) {}
     return B.post(body).then(function (r) {
-      // Apps Script v18 의 free_event 는 정해진 type 만 받음(bad_type). 유튜브 업로드 동의(yt_ok/yt_no1/yt_no)는
+      // Apps Script v18 의 free_event 는 정해진 type 만 받음(bad_type). 유튜브 업로드 동의(yt_ok/yt_no1/yt_no)·영상 방식(video_photo)은
       // 서버가 아직 모르면 기존 type 'listened' 에 후원항목(label)='yt_ok' 등으로 남겨 '반응' 시트에서 구분 (Apps Script 수정 없이)
-      if (r && !r.ok && r.error === 'bad_type' && /^yt_/.test(type) && !DEMO)
+      if (r && !r.ok && r.error === 'bad_type' && /^(yt_|video_)/.test(type) && !DEMO)
         return B.post(Object.assign({}, body, { type: 'listened', label: type }));
       return r;
     }).catch(function () {});
@@ -193,34 +193,50 @@
       onCopied: function (t) { toast(t); } });
     return g;
   }
-  /* ---------- 맨 아래: 유튜브 업로드 동의 (좋아요 → 감사 / 싫어요 → 안내 후 한 번 더) ---------- */
+  /* ---------- 노래 아래: 영상 방식 선택 (② 이미지=유튜브 업로드 동의 / ① 사진·영상=문의 / 영상은 괜찮아요 → 안내 후 한 번 더) ---------- */
   var YT_TEXT = {
-    ok: '감사합니다. 완료 문자를 기다려 주세요',
+    ok: '감사합니다. 예쁜 이미지로 영상편지를 만들어 유튜브에 올린 뒤 주소를 보내 드릴게요.',
     no1: '업로드를 하지 않으면 용량 문제로 노래는 곧 삭제돼요.\n개인정보는 노출되지 않으니 걱정 마세요.',
     no: '네, 알겠습니다. 노래는 한 달 안에 삭제됩니다. 감사합니다.' };
   function ytKey(o) { return 'bloome_yt_' + o.orderId; }
   function ytGet(o) { try { return localStorage.getItem(ytKey(o)) || ''; } catch (e) { return ''; } }
   function ytSet(o, v) { try { localStorage.setItem(ytKey(o), v); } catch (e) {} }
+  /* video_after_song_v1: 노래를 들은 뒤 영상 방식 고르기
+     ② 예쁜 이미지(유튜브 업로드·무료) → 기존 유튜브 업로드 동의와 같은 free_event 'yt_ok'
+     ① 내 사진·영상(다운로드·별도 비용) → free_event 'video_photo'(서버가 모르면 'listened'+label 로 기록) + 문의하기 연결
+     '영상은 괜찮아요' → 기존 싫어요 2단계(yt_no1 → yt_no) 그대로 */
   function ytAsk(o) {
     var box = $('yt-ask'); if (!box) return;
+    $('vt-intro').hidden = !o; $('vt-none').hidden = !!o;
     if (!o) { box.hidden = true; return; }
     box.hidden = false;
+    var cards = [].slice.call(box.querySelectorAll('.vt-card'));
     function show(state) {
-      var q = $('yt-q'), ans = $('yt-ans'), btns = $('yt-btns');
+      var ans = $('yt-ans'), done = state === 'ok' || state === 'no' || state === 'photo';
       box.dataset.state = state || 'ask';
-      q.hidden = state === 'ok' || state === 'no';
-      q.textContent = state === 'no1' ? '유튜브에 업로드하면 평생 들으실 수 있어요!' : '유튜브 영상편지로 올려 드릴까요?';
-      ans.hidden = !state; ans.textContent = state ? YT_TEXT[state] : '';
-      btns.hidden = state === 'ok' || state === 'no';
-      $('yt-redo').hidden = !(state === 'ok' || state === 'no');
+      cards.forEach(function (c) {
+        var pick = (state === 'ok' && c.dataset.vt === 'image') || (state === 'photo' && c.dataset.vt === 'photo');
+        c.setAttribute('aria-pressed', String(pick));
+        c.hidden = done && !pick;
+      });
+      ans.hidden = !(state && YT_TEXT[state]); ans.textContent = state && YT_TEXT[state] ? YT_TEXT[state] : '';
+      $('vt-photo-ans').hidden = state !== 'photo';
+      $('vt-skip').hidden = done; $('vt-skip').textContent = state === 'no1' ? '그래도 영상은 괜찮아요' : '영상은 괜찮아요';
+      $('yt-redo').hidden = !done;
     }
-    function choose(yes) {
-      var cur = ytGet(o), next = yes ? 'ok' : (cur === 'no1' ? 'no' : 'no1');
-      ytSet(o, next); show(next);
-      track(o, 'yt_' + next);
-    }
-    $('yt-yes').onclick = function () { choose(true); };
-    $('yt-no').onclick = function () { choose(false); };
+    function set(next, type) { ytSet(o, next); show(next); track(o, type); }
+    cards.forEach(function (c) {
+      c.onclick = function () {
+        if (c.dataset.vt === 'image') set('ok', 'yt_ok');
+        else { set('photo', 'video_photo'); setTimeout(function () { try { $('vt-photo-ans').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {} }, 60); }
+      };
+    });
+    $('vt-skip').onclick = function () { var next = ytGet(o) === 'no1' ? 'no' : 'no1'; set(next, 'yt_' + next); };
+    $('vt-photo-ask').onclick = function () {
+      var CH = window.BLOOME_CHAT; if (!CH) { location.href = 'mailto:' + (C.CONTACT_EMAIL || 'bloome.korea@gmail.com'); return; }
+      CH.open(true);
+      setTimeout(function () { var t = document.querySelector('#bc-inq textarea'); if (t && !t.value) t.value = '내 사진·영상으로 노래 영상을 만들고 싶어요. 방법과 비용을 알려 주세요.'; }, 80);
+    };
     $('yt-redo').onclick = function () { ytSet(o, ''); show(''); };
     show(ytGet(o));
   }
