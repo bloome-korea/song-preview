@@ -85,6 +85,9 @@
   }
   var DEV = device(), WIDTH = Math.round(W.innerWidth || 0);
 
+  /* 전곡 유튜브 재생 후 CTA (video_play / video_complete / cta_after_play) */
+  var playedHero = '';
+
   /* ---------- 보내기 (모아서, 응답 안 기다림) ---------- */
   var queue = [], timer = 0;
   function send(useBeacon) {
@@ -108,7 +111,7 @@
       lset(LS, 'bl_last', String(Date.now()));
     } catch (e) {}
   }
-  W.BLOOME_TRACK = { ev: function (n, l) { if (/^[a-z0-9_]{2,24}$/.test(n)) ev(n, '', l); } };
+  W.BLOOME_TRACK = { ev: function (n, l) { if (!/^[a-z0-9_]{2,24}$/.test(n)) return; ev(n, '', l); if (n === 'video_play' && l) playedHero = cut(l, 40); } };
 
   /* ---------- landing / status_open ---------- */
   var page = pagePath();
@@ -138,6 +141,7 @@
       var where = 'body', box = a.closest('.sticky,header,nav,footer,section,[id]');
       if (box) where = /sticky/.test(box.className || '') ? 'sticky' : (/^(HEADER|NAV)$/.test(box.tagName) ? 'header' : (box.tagName === 'FOOTER' ? 'footer' : (box.id || String(box.className || '').split(' ')[0] || box.tagName.toLowerCase())));
       ev('cta_click', '', where, null, true);   // 곧 페이지가 바뀌므로 바로 보냄
+      if (playedHero) ev('cta_after_play', '', playedHero, null, true);
     } catch (x) {}
   }, true);
 

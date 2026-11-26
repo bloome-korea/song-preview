@@ -1,0 +1,120 @@
+/* 「엄마와 딸」 전곡 + 다른 노래 라이트 임베드 재생 기록 (draft). 실패해도 페이지에 영향 없음. */
+(function () {
+  'use strict';
+  var started = {}, ended = {};
+  function ev(name, label) {
+    try {
+      if (window.BLOOME_TRACK && typeof window.BLOOME_TRACK.ev === 'function') {
+        window.BLOOME_TRACK.ev(name, label || '');
+      }
+    } catch (e) {}
+  }
+  function onState(label, data) {
+    if (data === 1 && !started[label]) { started[label] = true; ev('video_play', label); }
+    if (data === 0 && !ended[label]) { ended[label] = true; ev('video_complete', label); }
+  }
+  var pending = [];
+  function whenApi(fn) {
+    if (window.YT && YT.Player) { try { fn(); } catch (e) {} return; }
+    pending.push(fn);
+  }
+  function hook(id, label) {
+    whenApi(function () {
+      new YT.Player(id, {
+        events: {
+          onStateChange: function (e) { try { onState(label, e.data); } catch (x) {} }
+        }
+      });
+    });
+  }
+
+  window.onYouTubeIframeAPIReady = function () {
+    var q = pending.slice();
+    pending.length = 0;
+    q.forEach(function (fn) { try { fn(); } catch (e) {} });
+  };
+  if (!(window.YT && YT.Player)) {
+    var s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.async = true;
+    document.head.appendChild(s);
+  } else {
+    window.onYouTubeIframeAPIReady();
+  }
+
+  var featured = document.getElementById('fullsong-yt');
+  if (featured) hook('fullsong-yt', 'mom');
+
+  /* lite embeds: thumbnail until tap, then youtube-nocookie iframe */
+  var active = null;
+  function loadLite(btn) {
+    var id = btn.getAttribute('data-ytid');
+    var label = btn.getAttribute('data-ytlabel') || id;
+    if (!id || btn.getAttribute('data-loaded') === '1') return;
+    if (active && active !== btn) {
+      try {
+        var old = active.querySelector('iframe');
+        if (old && old.contentWindow) old.contentWindow.postMessage('{"event":"command","func":"pauseVideo","args":""}', '*');
+      } catch (e) {}
+    }
+    var iframeId = 'ytlite-' + id;
+    var iframe = document.createElement('iframe');
+    iframe.id = iframeId;
+    iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+    iframe.allowFullscreen = true;
+    iframe.title = btn.getAttribute('aria-label') || '영상';
+    iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+    iframe.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) +
+      '?rel=0&modestbranding=1&playsinline=1&enablejsapi=1&autoplay=1';
+    btn.innerHTML = '';
+    btn.appendChild(iframe);
+    btn.setAttribute('data-loaded', '1');
+    active = btn;
+    hook(iframeId, label);
+  }
+  document.querySelectorAll('.ytlite[data-ytid]').forEach(function (btn) {
+    btn.addEventListener('click', function () { loadLite(btn); });
+  });
+
+  /* carousel snap + dots */
+  var rail = document.getElementById('song-rail');
+  var dots = document.getElementById('song-dots');
+  if (rail && dots) {
+    var cards = [].slice.call(rail.querySelectorAll('.song-card'));
+    var dotBtns = [].slice.call(dots.querySelectorAll('button'));
+    function current() {
+      var left = rail.scrollLeft, w = rail.clientWidth, best = 0, bestD = Infinity;
+      cards.forEach(function (c, i) {
+        var d = Math.abs(c.offsetLeft - left);
+        if (d < bestD) { bestD = d; best = i; }
+      });
+      return best;
+    }
+    function paint(i) {
+      dotBtns.forEach(function (b, n) {
+        var on = n === i;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+    }
+    function go(i) {
+      if (!cards[i]) return;
+      rail.scrollTo({ left: cards[i].offsetLeft, behavior: 'smooth' });
+      paint(i);
+    }
+    var timer = 0;
+    rail.addEventListener('scroll', function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () { paint(current()); }, 60);
+    }, { passive: true });
+    dotBtns.forEach(function (b, i) {
+      b.addEventListener('click', function () { go(i); });
+    });
+    rail.addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      e.preventDefault();
+      var n = current() + (e.key === 'ArrowRight' ? 1 : -1);
+      go(Math.max(0, Math.min(cards.length - 1, n)));
+    });
+  }
+})();
