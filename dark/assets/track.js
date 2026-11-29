@@ -111,7 +111,7 @@
       lset(LS, 'bl_last', String(Date.now()));
     } catch (e) {}
   }
-  W.BLOOME_TRACK = { ev: function (n, l) { if (!/^[a-z0-9_]{2,24}$/.test(n)) return; ev(n, '', l); if (n === 'video_play' && l) playedHero = cut(l, 40); } };
+  W.BLOOME_TRACK = { ev: function (n, l, ms) { if (!/^[a-z0-9_]{2,24}$/.test(n)) return; ev(n, '', l, ms); if ((n === 'video_play' || n === 'hero_video_autoplay' || n === 'unmute' || n === 'play_from_start') && l) playedHero = cut(l, 40); } };
 
   /* ---------- landing / status_open ---------- */
   var page = pagePath();
