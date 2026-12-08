@@ -232,11 +232,26 @@
       };
     });
     $('vt-skip').onclick = function () { var next = ytGet(o) === 'no1' ? 'no' : 'no1'; set(next, 'yt_' + next); };
-    $('vt-photo-ask').onclick = function () {
+    if ($('vt-photo-ask')) $('vt-photo-ask').onclick = function () {
       var CH = window.BLOOME_CHAT; if (!CH) { location.href = 'mailto:' + (C.CONTACT_EMAIL || 'bloome.korea@gmail.com'); return; }
       CH.open(true);
       setTimeout(function () { var t = document.querySelector('#bc-inq textarea'); if (t && !t.value) t.value = '내 사진·영상으로 노래 영상을 만들고 싶어요. 방법과 비용을 알려 주세요.'; }, 80);
     };
+    /* ui_fix_20261209: OPTION 01(내 사진·영상, 29,900원) → 기존 입금 안내(결제창의 계좌이체와 같은 config.js BANK_INFO). 서버 입금확인요청은 보내지 않음 */
+    (function () {
+      var raw = String(C.BANK_INFO || '').trim();
+      var m = raw.match(/^(\S+)\s+([\d-]{6,})(?:\s*\((?:예금주\s*)?(.+?)\))?/);
+      var name = m ? m[1] : '', no = m ? m[2] : raw.replace(/\s*\(.*?\)\s*/g, ' ').trim(), who = (m && m[3]) ? m[3].trim() : '';
+      var copyStr = (name ? name + ' ' : '') + no;
+      if ($('vt-bank-name')) $('vt-bank-name').textContent = name;
+      if ($('vt-bank-no')) $('vt-bank-no').textContent = no || '계좌 정보를 준비하고 있어요.';
+      if ($('vt-bank-who')) $('vt-bank-who').textContent = who ? '예금주 ' + who : '';
+      if ($('vt-bank-copy')) $('vt-bank-copy').onclick = function () {
+        var done = $('vt-bank-done');
+        copyText(copyStr).then(function () { done.textContent = '계좌번호 복사 완료!'; }, function () { done.textContent = '복사가 안 됐어요. 계좌번호를 길게 눌러 복사해 주세요.'; });
+        done.hidden = false;
+      };
+    })();
     $('yt-redo').onclick = function () { ytSet(o, ''); show(''); };
     show(ytGet(o));
   }
